@@ -1,0 +1,13 @@
+{
+  "ip_memory": "127.0.0.1",
+  "port_memory": 8002,
+  "scheduler_algorithm": "SJF",
+  "ready_ingress_algorithm": "FIFO",
+  "alpha": 1,
+  "initial_estimate": 1000,
+  "suspension_time": 120000,
+  "log_level": "INFO",
+  "port_kernel": 8001,
+  "ip_kernel": "127.0.0.1"
+}
+  

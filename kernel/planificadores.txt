@@ -1,0 +1,96 @@
+func PlanificadorCortoPlazo() {
+	for {
+		<-CanalReady
+		fmt.Println("📥 Señal recibida en CanalReady")
+
+	switch globals.ConfigGlobal.SchedulerAlgorithm {
+	case "FIFO":
+		go planificarFIFO()
+	case "SJF":
+		go planificarSJF()
+	case "SRT":
+		go planificarSRT()
+}
+
+		default:
+			fmt.Printf("⚠️ Algoritmo de planificación desconocido: %s\n", globals.Configglobal.SchedulerAlgorithm)
+		}
+	}
+}
+--------------------------------------------------------------------------------------
+    func planificarFIFO() {
+	<-CPUsDisponibles
+	fmt.Println("⚙️ Ejecutando planificación FIFO")
+
+	if len(ColaReady) == 0 {
+		fmt.Println("🚫 ColaReady vacía")
+		return
+	}
+
+	proceso := ColaReady[0]
+	ColaReady = ColaReady[1:]
+
+	if proceso.EstadoActual != "READY" {
+		fmt.Printf("⚠️ Proceso PID %d no está READY, está en %s\n", proceso.PID, proceso.EstadoActual)
+		return
+	}
+
+	for id, cpu := range globals.CPUsConectadas {
+		if _, enUso := ProcesosEnEjecucion[strconv.Itoa(cpu.Puerto)]; !enUso {
+			if DespacharProcesoACPU(proceso, cpu.IP, cpu.Puerto) {
+				proceso.EstadoActual = "RUNNING"
+				log.Printf("📤 Proceso PID %d despachado a %s (%s:%d)", proceso.PID, id, cpu.IP, cpu.Puerto)
+			} else {
+				ColaReady = append([]*PCB{proceso}, ColaReady...) // lo vuelve a poner al principio
+				CanalReady <- struct{}{}
+				CPUsDisponibles <- struct{}{}
+			}
+			break
+		}
+	}
+}
+--------------------------------------------------
+func planificarSJF() {
+	for {
+		<-CanalReady
+		<-CPUsDisponibles
+
+		if len(ColaReady) == 0 {
+			continue
+		}
+
+		// Buscar el proceso con menor estimación
+		minIndex := 0
+		minEstimacion := ColaReady[0].EstimacionRafaga
+
+		for i, pcb := range ColaReady {
+			if pcb.EstimacionRafaga < minEstimacion {
+				minIndex = i
+				minEstimacion = pcb.EstimacionRafaga
+			}
+		}
+
+		// Sacarlo de la cola
+		proceso := ColaReady[minIndex]
+		ColaReady = append(ColaReady[:minIndex], ColaReady[minIndex+1:]...)
+
+		if proceso.EstadoActual != "READY" {
+			continue
+		}
+
+		// Despacharlo a una CPU libre
+		for id, cpu := range globals.CPUsConectadas {
+			if _, enUso := ProcesosEnEjecucion[strconv.Itoa(cpu.Puerto)]; !enUso {
+				if DespacharProcesoACPU(proceso, cpu.IP, cpu.Puerto) {
+					proceso.EstadoActual = "RUNNING"
+					log.Printf("📤 [SJF] Proceso PID %d despachado a %s (%s:%d) con estimación %.2f", proceso.PID, id, cpu.IP, cpu.Puerto, proceso.EstimacionRafaga)
+				} else {
+					ColaReady = append([]*PCB{proceso}, ColaReady...)
+					CanalReady <- struct{}{}
+					CPUsDisponibles <- struct{}{}
+				}
+				break
+			}
+		}
+	}
+}

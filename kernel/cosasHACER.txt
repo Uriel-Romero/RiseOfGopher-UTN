@@ -1,0 +1,78 @@
+
+
+var EstadoCPUs = make(map[string]chan struct{}) // clave = "ip:puerto"
+
+
+en manejarhandshake al conectar cpu
+
+clave := fmt.Sprintf("%s:%d", datos.IP, datos.Puerto)
+globals.EstadoCPUs[clave] = make(chan struct{}, 1)
+globals.EstadoCPUs[clave] <- struct{}{} // la CPU está libre
+
+
+func planificarFIFO() {
+	fmt.Println("\n🌀 Iniciando planificarFIFO")
+
+	var proceso *PCB
+
+	muColaReady.Lock()
+	fmt.Printf("➡ ColaReady LEN antes de elegir: %d\n", len(ColaReady))
+	for len(ColaReady) > 0 {
+		candidato := ColaReady[0]
+		ColaReady = ColaReady[1:]
+		fmt.Printf("🔎 Inspeccionando PID=%d Estado=%s\n", candidato.PID, candidato.EstadoActual)
+
+		if candidato.EstadoActual == "READY" {
+			proceso = candidato
+			fmt.Printf("✅ Seleccionado PID=%d\n", candidato.PID)
+			break
+		}
+		fmt.Printf("DESCARTADO PID=%d en estado %s\n", candidato.PID, candidato.EstadoActual)
+	}
+	muColaReady.Unlock()
+
+	if proceso == nil {
+		fmt.Println("⚠️ ColaReady vacía o sin procesos válidos")
+		return
+	}
+
+	fmt.Printf("🕓 Esperando token global de CPU disponible para PID=%d\n", proceso.PID)
+	<-CPUsDisponibles // esto sigue existiendo como control de cantidad de CPUs
+
+	dispatched := false
+	for id, cpu := range globals.CPUsConectadas {
+		clave := fmt.Sprintf("%s:%d", cpu.IP, cpu.Puerto)
+
+		// intentar reservar la CPU con su semáforo
+		select {
+		case <-globals.EstadoCPUs[clave]:
+			fmt.Printf("✅ CPU %s libre - Intentando despachar\n", clave)
+
+			if DespacharProcesoACPU(proceso, cpu.IP, cpu.Puerto) {
+				globals.ProcesosEnEjecucion[clave] = proceso
+				proceso.CambiarEstado("RUNNING")
+				log.Printf(" Proceso PID %d despachado a %s (%s:%d)", proceso.PID, id, cpu.IP, cpu.Puerto)
+				dispatched = true
+				break
+			} else {
+				// Si no se despacha, devolvés el semáforo de esa CPU
+				globals.EstadoCPUs[clave] <- struct{}{}
+			}
+		default:
+			fmt.Printf("⛔ CPU %s ocupada\n", clave)
+			continue
+		}
+
+		if dispatched {
+			break
+		}
+	}
+
+	if !dispatched {
+		fmt.Println("⚠️ No encontré CPU libre tras obtener token. Reencolando...")
+		muColaReady.Lock()
+		ColaReady = append([]*PCB{proceso}, ColaReady...)
+		muColaReady.Unlock()
+		CPUsDisponibles <- struct{}{} // devolvés el token global
+	}
+}

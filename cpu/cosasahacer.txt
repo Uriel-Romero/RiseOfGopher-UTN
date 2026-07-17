@@ -1,0 +1,141 @@
+func ejecutarPCB(pcb *utils.PCB) {
+	start := time.Now() // ⏱️ INICIO DE RÁFAGA
+
+	// ... todo tu for FETCH/DECODE/EXEC ...
+
+	// al final, cuando termina la ráfaga:
+	duracion := int(time.Since(start).Milliseconds()) // 🕓 Duración real
+
+	notificarFinEjecucionConPC(pcb.PID, "EXIT", pcb.PC, nil, duracion) // ahora le pasás la duración
+}
+
+
+func notificarFinEjecucionConPC(pid int, motivo string, pc int, operandos []string, duracion int) {
+	url := "http://localhost:8001/cpu_finalizo"
+
+	var datos struct {
+		PID         int    `json:"pid"`
+		Motivo      string `json:"motivo"`
+		PC          int    `json:"pc"`
+		CPU         string `json:"cpu"`
+		Puerto      string `json:"puerto"`
+		Dispositivo string `json:"dispositivo"` // solo para IO
+		Tiempo      int    `json:"tiempo"`      // duración de ráfaga real
+	}
+
+	datos.Motivo = motivo
+	datos.PID = pid
+	datos.PC = pc
+	datos.Puerto = strconv.Itoa(puertoCPU)
+	datos.CPU = idCPU
+	datos.Tiempo = duracion // 💥 acá pasamos el tiempo real
+
+	if motivo == "IO" && len(operandos) >= 2 {
+		datos.Dispositivo = operandos[0]
+	}
+
+	jsonData, _ := json.Marshal(datos)
+	http.Post(url, "application/json", bytes.NewBuffer(jsonData))
+}
+
+
+case "NO_OP", "NOOP":
+	start := time.Now()
+	interrumpido, err := utils.CheckInterrupt(pcb.PID, kernelURL)
+	if err != nil {
+		logger.Logger.Error("Error al verificar interrupción", "error", err)
+	}
+	pcb.PC++
+	duracion := int(time.Since(start).Milliseconds())
+	if interrumpido {
+		notificarFinEjecucionConPC(pcb.PID, "INTERRUPCION", pcb.PC, nil, duracion)
+		return
+	}
+	notificarFinEjecucionConPC(pcb.PID, "NOOP", pcb.PC, nil, duracion)
+
+
+case "I/O", "IO":
+	if len(instr.Operandos) < 2 {
+		logger.Debugf("Instrucción IO sin operandos suficientes")
+		return
+	}
+	start := time.Now()
+	dispositivo := instr.Operandos[0]
+	tiempo, _ := strconv.Atoi(instr.Operandos[1])
+	logger.Debugf("Ejecutando I/O con dispositivo: %s", dispositivo)
+	logger.Debugf("Ejecutando I/O con tiempo: %d", tiempo)
+	pcb.PC++
+	duracion := int(time.Since(start).Milliseconds())
+	notificarFinEjecucionConPC(pcb.PID, "IO", pcb.PC, instr.Operandos, duracion)
+	return
+
+case "EXIT":
+	start := time.Now()
+	logger.Debugf("Ejecutando EXIT")
+	duracion := int(time.Since(start).Milliseconds())
+	notificarFinEjecucionConPC(pcb.PID, "EXIT", pcb.PC, nil, duracion)
+	return
+
+case "DUMP":
+	start := time.Now()
+	pcb.PC++
+	duracion := int(time.Since(start).Milliseconds())
+	notificarFinEjecucionConPC(pcb.PID, "DUMP", pcb.PC, nil, duracion)
+
+
+
+	for {
+	logger.Infof("## PID: %d - FETCH - Program Counter: %d", pcb.PID, pcb.PC)
+	instrStr, err := utils.FetchInstruction(pcb.PID, pcb.PC, memoriaURL)
+	if err != nil || instrStr == "" {
+		duracion := 1 // fallback si falla el fetch
+		notificarFinEjecucionConPC(pcb.PID, "EXIT", pcb.PC, nil, duracion)
+		return
+	}
+
+	instr := utils.Decode(instrStr)
+	logger.Infof("## PID: %d - Ejecutando: %s - %s", pcb.PID, instr.Nombre, strings.Join(instr.Operandos, " "))
+
+	switch instr.Nombre {
+	case "EXIT":
+		start := time.Now()
+		duracion := int(time.Since(start).Milliseconds())
+		notificarFinEjecucionConPC(pcb.PID, "EXIT", pcb.PC, nil, duracion)
+		return
+
+	case "NO_OP", "NOOP":
+		start := time.Now()
+		pcb.PC++
+		interrumpido, err := utils.CheckInterrupt(pcb.PID, kernelURL)
+		duracion := int(time.Since(start).Milliseconds())
+		if err == nil && interrumpido {
+			notificarFinEjecucionConPC(pcb.PID, "INTERRUPCION", pcb.PC, nil, duracion)
+			return
+		}
+		notificarFinEjecucionConPC(pcb.PID, "NOOP", pcb.PC, nil, duracion)
+
+	case "I/O", "IO":
+		start := time.Now()
+		pcb.PC++
+		duracion := int(time.Since(start).Milliseconds())
+		notificarFinEjecucionConPC(pcb.PID, "IO", pcb.PC, instr.Operandos, duracion)
+		return
+
+	case "DUMP":
+		start := time.Now()
+		pcb.PC++
+		duracion := int(time.Since(start).Milliseconds())
+		notificarFinEjecucionConPC(pcb.PID, "DUMP", pcb.PC, nil, duracion)
+
+	default:
+		start := time.Now()
+		pcb.PC++
+		interrumpido, err := utils.CheckInterrupt(pcb.PID, kernelURL)
+		duracion := int(time.Since(start).Milliseconds())
+		if err == nil && interrumpido {
+			notificarFinEjecucionConPC(pcb.PID, "INTERRUPCION", pcb.PC, nil, duracion)
+			return
+		}
+		// no notifica nada para instrucciones internas tipo WRITE/READ por ahora
+	}
+}

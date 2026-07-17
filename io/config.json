@@ -1,0 +1,8 @@
+{
+    "ip_io": "127.0.0.1",
+    "ip_kernel": "127.0.0.1",
+    "puerto_io": 8030,
+    "puerto_kernel": 8001,
+    "log_level": "DEBUG"
+    
+}

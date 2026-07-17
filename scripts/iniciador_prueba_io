@@ -1,0 +1,4 @@
+NOOP
+INIT_PROC scripts/prueba_io_largo 0
+INIT_PROC scripts/prueba_io_corto 0
+EXIT

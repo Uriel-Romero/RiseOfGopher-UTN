@@ -1,0 +1,17 @@
+{
+    "puerto_memoria": 8002,
+    "ip_memoria": "127.0.0.1",
+    "tamanio_de_memoria": 256,
+    "page_size": 16,
+    "scripts_path": "./scripts",
+    "ip_kernel": "127.0.0.1",
+    "puerto_kernel": 8001,
+    "entries_per_page": 4,
+    "number_of_levels": 2,
+    "memory_delay": 500,
+    "swapfile_path": "./swapfile.bin",
+    "swap_delay": 3000,
+    "log_level": "INFO",
+    "dump_path": "./dump/"
+  }
+  
